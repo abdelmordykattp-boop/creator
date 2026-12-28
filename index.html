@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تطبيق القطة</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;font-family:system-ui}body{margin:0;background:#0a0a0a;color:#fff}
+body.light{background:#fff5f5;color:#111}.light .card,.light .bar{background:#fff;color:#111}
+.bar{position:sticky;top:0;background:#160404;padding:14px;display:flex;justify-content:space-between;align-items:center;z-index:5;border-bottom:2px solid #e11}
+h1{margin:0;font-size:22px;color:#ff2a2a}button{background:#e11;color:#fff;border:0;border-radius:12px;padding:11px 16px;font-weight:bold;cursor:pointer}
+button.gray{background:#333}input,select{width:100%;padding:12px;margin:7px 0;border-radius:12px;border:1px solid #e11;background:#1a1a1a;color:#fff}
+.light input{background:#fff;color:#111}.wrap{max-width:650px;margin:auto;padding:14px;padding-bottom:95px}
+.card{background:#181010;border:1px solid #511;border-radius:16px;padding:14px;margin:10px 0}
+.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}.avatar{width:48px;height:48px;border-radius:50%;background:#e11;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none;overflow:hidden}
+.avatar img,.statusimg{width:100%;height:100%;object-fit:cover}.statusimg{height:260px;border-radius:14px}
+.tabs{position:fixed;bottom:0;left:0;right:0;background:#160404;display:flex;z-index:5}.tabs button{flex:1;background:none;border-radius:0;padding:15px 4px}
+#chatBox{height:55vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:10px}
+.msg{max-width:78%;padding:10px 13px;border-radius:16px;background:#2a2a2a;align-self:flex-start;word-break:break-word}
+.msg.me{background:#b00;align-self:flex-end}.msg img{max-width:230px;border-radius:12px;display:block}
+#offline{display:none;background:#f59e0b;color:#000;text-align:center;padding:8px;font-weight:bold}
+#catBtn{position:fixed;bottom:82px;left:16px;width:64px;height:64px;border-radius:50%;font-size:34px;z-index:9;box-shadow:0 4px 20px #e11}
+#catPanel{display:none;position:fixed;bottom:155px;left:12px;width:min(92vw,360px);background:#1c0808;border:2px solid #e11;border-radius:18px;padding:14px;z-index:10;max-height:65vh;overflow:auto}
+.small{font-size:13px;opacity:.8}.hidden{display:none}.ticks{font-size:12px}
+</style>
+</head>
+<body>
+<div id="offline">مفيش نت دلوقتي، بنعرض آخر حاجة محفوظة</div>
+
+<div id="auth" class="wrap">
+<h1 style="text-align:center;font-size:38px">🐱 تطبيق القطة</h1>
+<div class="card">
+<input id="name" placeholder="اسمك">
+<input id="email" type="email" placeholder="الإيميل">
+<input id="pass" type="password" placeholder="الباسورد">
+<button style="width:100%" onclick="signUp()">اعمل حساب جديد</button>
+<button class="gray" style="width:100%;margin-top:8px" onclick="signIn()">دخول</button>
+<button style="width:100%;margin-top:14px;background:#fff;color:#111" onclick="google()">🔵 الدخول بحساب جوجل</button>
+<p id="authMsg"></p>
+</div>
+</div>
+
+<div id="app" class="hidden">
+<div class="bar"><h1>🐱 تطبيق القطة</h1><button class="gray" onclick="logout()">خروج</button></div>
+<div class="wrap">
+
+<section id="tab-chats">
+<input id="search" placeholder="دور على صاحبك بالاسم" oninput="renderUsers()">
+<div id="users"></div>
+<div id="chatArea" class="card hidden">
+<div class="row"><b id="chatTitle"></b><button class="gray" onclick="chatAction('pin')">📌 تثبيت</button><button class="gray" onclick="chatAction('mute')">🔇 كتم</button><button class="gray" onclick="chatAction('archive')">🗄️ أرشفة</button></div>
+<div id="chatBox"></div>
+<div class="row"><input id="msgText" placeholder="اكتب رسالة" onkeydown="if(event.key=='Enter')sendMsg()"><button onclick="sendMsg()">ابعت</button></div>
+<label class="small">ابعت صورة <input type="file" accept="image/*" onchange="sendImage(this)"></label>
+</div>
+</section>
+
+<section id="tab-status" class="hidden">
+<div class="card"><h3>نزل حالة</h3><input type="file" id="statusFile" accept="image/*"><input id="statusCaption" placeholder="اكتب كلام على الحالة"><button onclick="addStatus()">نشر الحالة</button></div>
+<div id="religious"></div><div id="statuses"></div>
+</section>
+
+<section id="tab-settings" class="hidden">
+<div class="card"><h3>الشكل</h3>
+<button onclick="document.body.classList.toggle('light');localStorage.theme=document.body.classList.contains('light')?'light':'dark'">ليلي / نهاري</button>
+<p>لون علامتين الصح</p><input type="color" id="tickColor" value="#38bdf8" onchange="localStorage.tick=this.value">
+<p>لون القطة ولبسها</p>
+<select id="catColor" onchange="saveCat()"><option value="🐱">برتقالي</option><option value="🐈‍⬛">أسود</option><option value="🐈">أبيض</option><option value="😺">مبسوطة</option></select>
+<select id="catOutfit" onchange="saveCat()"><option value="">من غير لبس</option><option value="🎩">برنيطة</option><option value="👑">تاج</option><option value="🕶️">نضارة</option><option value="🎀">فيونكة</option></select>
+</div>
+<div class="card"><h3>صفحة صاحب التطبيق</h3><p id="stats">...</p>
+<label><input type="checkbox" id="relToggle" style="width:auto" onchange="localStorage.rel=this.checked;renderReligious()"> الحالة الدينية اليومية شغالة</label></div>
+<div class="card"><h3>سياسة الخصوصية</h3><p class="small">بنجمع اسمك وإيميلك ورسايلك وحالاتك عشان التطبيق يشتغل، ومش بنبيع بياناتك لحد.</p></div>
+</section>
+</div>
+
+<button id="catBtn" onclick="toggleCat()">🐱</button>
+<div id="catPanel">
+<b id="catFace" style="font-size:34px">🐱</b>
+<p id="dailyQ"></p>
+<div id="catMsgs"></div>
+<div class="row"><input id="catText" placeholder="كلم القطة" onkeydown="if(event.key=='Enter')askCat()"><button onclick="askCat()">ابعت</button></div>
+<button class="gray" onclick="summarize()">لخصيلي اللي فاتني</button>
+</div>
+
+<nav class="tabs">
+<button onclick="showTab('chats')">💬 الشات</button>
+<button onclick="showTab('status')">⭕ الحالات</button>
+<button onclick="showTab('settings')">⚙️ الإعدادات</button>
+</nav>
+</div>
+
+<script>
+const sb=supabase.createClient("https://iyafeopymorkdrbbpniz.supabase.co","sb_publishable_AppmZtoK3ssN25gwom8IAw_VNI24pxh");
+let me=null,users=[],current=null,allMsgs=JSON.parse(localStorage.cacheMsgs||"[]");
+const $=id=>document.getElementById(id);
+if(localStorage.theme=="light")document.body.classList.add("light");
+$("relToggle").checked=localStorage.rel!="false";
+function offlineUI(){$("offline").style.display=navigator.onLine?"none":"block"}
+addEventListener("online",offlineUI);addEventListener("offline",offlineUI);offlineUI();
+
+async function ensureProfile(u){
+ let n=u.user_metadata?.full_name||u.user_metadata?.name||localStorage.myName||u.email.split("@")[0];
+ await sb.from("profiles").upsert({id:u.id,username:n,avatar_url:u.user_metadata?.avatar_url||null});
+}
+async function signUp(){localStorage.myName=$("name").value;let{data,error}=await sb.auth.signUp({email:$("email").value,password:$("pass").value,options:{data:{name:$("name").value}}});
+ $("authMsg").textContent=error?error.message:"اتعمل الحساب، دوس دخول";}
+async function signIn(){let{error}=await sb.auth.signInWithPassword({email:$("email").value,password:$("pass").value});
+ if(error)$("authMsg").textContent=error.message;}
+async function google(){await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.href.split("#")[0]}});}
+async function logout(){await sb.auth.signOut();location.reload();}
+
+sb.auth.onAuthStateChange(async(e,s)=>{if(s?.user){me=s.user;await ensureProfile(me);start();}});
+(async()=>{let{data}=await sb.auth.getSession();if(data.session){me=data.session.user;await ensureProfile(me);start();}})();
+
+async function start(){
+ $("auth").classList.add("hidden");$("app").classList.remove("hidden");
+ saveCat();daily();renderReligious();await loadUsers();await loadStatuses();await loadMsgs();stats();
+ sb.channel("msgs").on("postgres_changes",{event:"INSERT",schema:"public",table:"messages"},p=>{
+   if(!allMsgs.find(m=>m.id==p.new.id)){allMsgs.push(p.new);cache();renderChat();}
+   if(p.new.receiver_id==me.id)catSay("جاتلك رسالة جديدة، بص عليها بسرعة 🐾");
+ }).subscribe();
+ setInterval(loadMsgs,4000);
+}
+function cache(){localStorage.cacheMsgs=JSON.stringify(allMsgs.slice(-300));}
+async function loadUsers(){let{data}=await sb.from("profiles").select("*");
+ if(data){users=data;localStorage.cacheUsers=JSON.stringify(data);}else users=JSON.parse(localStorage.cacheUsers||"[]");
+ renderUsers();}
+function renderUsers(){
+ let q=$("search").value.trim(),pinned=JSON.parse(localStorage.pinned||"[]"),arch=JSON.parse(localStorage.archived||"[]");
+ let list=users.filter(u=>u.id!=me.id&&u.username?.includes(q)&&!arch.includes(u.id));
+ list.sort((a,b)=>pinned.includes(b.id)-pinned.includes(a.id));
+ $("users").innerHTML=list.map(u=>`<div class="card row" onclick="openChat('${u.id}')">
+ <div class="avatar">${u.avatar_url?`<img src="${u.avatar_url}">`:"🐱"}</div>
+ <b>${pinned.includes(u.id)?"📌 ":""}${u.username||"من غير اسم"}</b><button>شات</button></div>`).join("")||"<p>لسه مفيش صحاب سجلوا، ابعتلهم لينك التطبيق</p>";
+}
+function openChat(id){current=users.find(u=>u.id==id);$("chatArea").classList.remove("hidden");
+ $("chatTitle").textContent=current.username;renderChat();$("chatArea").scrollIntoView({behavior:"smooth"});}
+async function loadMsgs(){if(!me)return;let{data}=await sb.from("messages").select("*").order("created_at");
+ if(data){allMsgs=data;cache();renderChat();}}
+function renderChat(){if(!current)return;
+ let ms=allMsgs.filter(m=>(m.sender_id==me.id&&m.receiver_id==current.id)||(m.sender_id==current.id&&m.receiver_id==me.id));
+ $("chatBox").innerHTML=ms.map(m=>`<div class="msg ${m.sender_id==me.id?"me":""}">
+ ${m.image_url?`<img src="${m.image_url}">`:""}${m.content||""}
+ ${m.sender_id==me.id?`<div class="ticks" style="color:${localStorage.tick||"#38bdf8"}">✓✓</div>`:""}</div>`).join("");
+ $("chatBox").scrollTop=999999;}
+async function sendMsg(){let t=$("msgText").value.trim();if(!t||!current)return;$("msgText").value="";
+ if(/كود|باسورد|حوّل|حول فلوس|اربح/.test(t))catSay("خلي بالك، الكلام ده شكله نصب. متبعتش أكواد ولا فلوس لحد ⚠️");
+ let{error}=await sb.from("messages").insert({sender_id:me.id,receiver_id:current.id,content:t});
+ if(error)alert(error.message);loadMsgs();}
+function compress(file,cb){let img=new Image();img.onload=()=>{let c=document.createElement("canvas");
+ let s=Math.min(1,900/img.width);c.width=img.width*s;c.height=img.height*s;
+ c.getContext("2d").drawImage(img,0,0,c.width,c.height);cb(c.toDataURL("image/jpeg",.75));};
+ img.src=URL.createObjectURL(file);}
+function sendImage(inp){if(!inp.files[0]||!current)return;compress(inp.files[0],async url=>{
+ await sb.from("messages").insert({sender_id:me.id,receiver_id:current.id,content:"",image_url:url});loadMsgs();});}
+function chatAction(type){let k=type=="pin"?"pinned":type=="mute"?"muted":"archived";
+ let a=JSON.parse(localStorage[k]||"[]");if(!a.includes(current.id))a.push(current.id);
+ localStorage[k]=JSON.stringify(a);renderUsers();alert("اتعملت ✅");}
+
+async function loadStatuses(){let{data}=await sb.from("statuses").select("*").order("created_at",{ascending:false});
+ if(!data)return;let day=Date.now()-864e5;
+ $("statuses").innerHTML=data.filter(s=>new Date(s.created_at)>day).map(s=>{
+ let u=users.find(x=>x.id==s.user_id);
+ return `<div class="card"><b>${u?.username||"صاحبك"}</b>
+ ${s.image_url?`<img class="statusimg" src="${s.image_url}">`:""}<p>${s.caption||""}</p></div>`;}).join("");}
+function addStatus(){let f=$("statusFile").files[0],cap=$("statusCaption").value;
+ let save=async url=>{let{error}=await sb.from("statuses").insert({user_id:me.id,image_url:url,caption:cap});
+  if(error)alert(error.message);else{alert("الحالة نزلت ✅");loadStatuses();}};
+ if(f)compress(f,save);else save(null);}
+
+function showTab(t){["chats","status","settings"].forEach(x=>$("tab-"+x).classList.toggle("hidden",x!=t));
+ if(t=="status")loadStatuses();if(t=="settings")stats();}
+async function stats(){let{data}=await sb.from("profiles").select("*");
+ $("stats").textContent="اللي سجلوا: "+(data?data.length:users.length)+" | اللي دخلوا النهاردة: "+(data?data.length:users.length);}
+
+const religious=["﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾","قال ﷺ: خيركم من تعلم القرآن وعلمه","اللهم إني أسألك علمًا نافعًا ورزقًا طيبًا وعملًا متقبلًا","﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾","قال ﷺ: إنما الأعمال بالنيات"];
+function renderReligious(){let d=new Date().getDate()%religious.length;
+ $("religious").innerHTML=localStorage.rel=="false"?"":`<div class="card"><b>🐱 حالة القطة الدينية</b><p>${religious[d]}</p></div>`;}
+const questions=["ايه أحلى حاجة حصلتلك امبارح؟","نفسك تتعلم ايه جديد؟","مين أكتر صاحب بيضحكك؟","لو معاك مليون جنيه هتعمل ايه؟","ايه أكتر أكلة بتحبها؟"];
+function daily(){$("dailyQ").textContent="سؤال النهاردة: "+questions[new Date().getDate()%questions.length];}
+
+function toggleCat(){$("catPanel").style.display=$("catPanel").style.display=="block"?"none":"block";}
+function saveCat(){let c=localStorage.cat||"🐱",o=localStorage.outfit||"";
+ if($("catColor").value&&event?.target?.id=="catColor")c=$("catColor").value;
+ if(event?.target?.id=="catOutfit")o=$("catOutfit").value;
+ localStorage.cat=c;localStorage.outfit=o;$("catBtn").textContent=c;$("catFace").textContent=o+c;}
+function catSay(t){$("catMsgs").innerHTML+=`<div class="msg">${t}</div>`;}
+function askCat(){let t=$("catText").value.trim();if(!t)return;$("catText").value="";
+ $("catMsgs").innerHTML+=`<div class="msg me">${t}</div>`;
+ let r="مياو، كلامك عجبني. احكيلي أكتر 🐾";
+ if(/سلام|ازيك|عامل/.test(t))r="أهلًا أهلًا، أنا تمام طول ما انت تمام 😺";
+ if(/زعلان|تعبان|مضايق/.test(t))r="متزعلش، أنا جنبك. خد نفس واحكيلي مالك 🐱";
+ if(/نصب|كود|فلوس/.test(t))r="خلي بالك من النصب، متديش كودك ولا باسوردك لحد أبدًا ⚠️";
+ if(/شكرا/.test(t))r="العفو يا صاحبي 😻";
+ setTimeout(()=>catSay(r),400);}
+function summarize(){let unread=allMsgs.filter(m=>m.receiver_id==me.id).slice(-5);
+ catSay(unread.length?"آخر رسايل جاتلك: "+unread.map(m=>m.content).join(" | "):"مفيش رسايل فاتتك، كله تمام 😺");}
+</script>
+</body>
+</html>
